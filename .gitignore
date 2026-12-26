@@ -29,3 +29,4 @@ Thumbs.db
 # Output
 data/evaluation_report.txt
 data/evaluation_report.json
+data/detailed_results.json

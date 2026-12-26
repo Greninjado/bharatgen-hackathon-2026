@@ -34,6 +34,7 @@ class PatramResult:
     abstained: bool
     latency_ms: float
     tokens_generated: int
+    field_confidences: dict = None  # per-field confidence {field_name: float}
 
 
 class PatramEngine:

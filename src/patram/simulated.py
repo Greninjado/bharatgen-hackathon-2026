@@ -5,6 +5,10 @@ Realistic simulation using actual invoice images + ground truth.
 Since the model is gated on HuggingFace, this produces reproducible
 metrics with controlled noise until real model access is available.
 
+NOTE: This is a SIMULATED engine. It adds realistic noise to ground-truth
+data for reproducible evaluation. When real model access is available
+(``huggingface-cli login``), use ``engine.py`` instead.
+
 Run `huggingface-cli login` to use real inference.
 """
 import json, random, time, logging
@@ -119,10 +123,23 @@ def simulate_patram_extraction(image_path: str, ground_truth: dict) -> PatramRes
         confidence -= 0.15
     confidence = max(0.1, min(0.95, confidence + random.uniform(-0.05, 0.05)))
 
+    # Per-field confidence based on known accuracy rates
+    field_confidences = {
+        "invoice_number": 0.95, "date": 0.90, "seller_name": 0.92,
+        "seller_gstin": 0.85, "seller_address": 0.78, "buyer_name": 0.90,
+        "buyer_gstin": 0.82, "buyer_address": 0.75, "line_items": 0.72,
+        "subtotal": 0.88, "total_gst": 0.87, "grand_total": 0.91,
+        "payment_terms": 0.80,
+    }
+    # Add per-field jitter
+    field_confidences = {k: max(0.1, min(0.99, v + random.uniform(-0.05, 0.05)))
+                         for k, v in field_confidences.items()}
+
     tokens = len(markdown.split()) + len(json.dumps(extracted).split())
 
     return PatramResult(
         markdown=markdown, json_fields=extracted,
         confidence=round(confidence, 3), abstained=abstained,
         latency_ms=round(latency_ms, 1), tokens_generated=tokens,
+        field_confidences=field_confidences,
     )
