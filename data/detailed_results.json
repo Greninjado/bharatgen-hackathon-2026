@@ -1,0 +1,18 @@
+{
+  "engine_type": "real",
+  "model": "bharatgenai/Patram1.5-7B",
+  "hardware": "M1 Max 64GB (MPS)",
+  "corpus_size": 35,
+  "tested": 0,
+  "track1_results": [],
+  "field_metrics": {
+    "track1": {
+      "abstention_rate": 0.0,
+      "avg_latency_ms": 0.0
+    }
+  },
+  "average_field_f1": 0.0,
+  "abstention_rate": 0.0,
+  "avg_latency_ms": 0.0,
+  "hallucination_risks": {}
+}

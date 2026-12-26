@@ -4,6 +4,7 @@ Synthetic Test Document Generator
 Generates Indian GST invoices, land records, and other documents
 for testing Patram's extraction capabilities.
 """
+import json
 import random
 import string
 import logging

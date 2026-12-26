@@ -4,6 +4,7 @@ transformers>=4.40.0
 safetensors>=0.4.0
 Pillow>=10.0.0
 accelerate>=0.25.0
+huggingface-hub>=0.20.0
 
 # RAG & embeddings
 chromadb>=0.4.0
@@ -18,8 +19,9 @@ pandas>=2.2.0
 # Synthetic data
 faker>=22.0.0
 
-# Demo
+# Demo & viz
 streamlit>=1.32.0
+plotly>=5.18.0
 
 # Utils
 python-dotenv>=1.0.0

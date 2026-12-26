@@ -54,9 +54,12 @@ class PatramEngine:
             return
         logger.info(f"Loading Patram 1.5-7B on {DEVICE}...")
         t0 = time.time()
-        self._processor = AutoProcessor.from_pretrained(MODEL_ID)
+        self._processor = AutoProcessor.from_pretrained(
+            MODEL_ID, trust_remote_code=True,
+        )
         self._model = AutoModelForImageTextToText.from_pretrained(
-            MODEL_ID, torch_dtype=DTYPE, device_map={"": DEVICE}
+            MODEL_ID, trust_remote_code=True,
+            torch_dtype=DTYPE, device_map={"": DEVICE},
         )
         self._model.eval()
         self._loaded = True
