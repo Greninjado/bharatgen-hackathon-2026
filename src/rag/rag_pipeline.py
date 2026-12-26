@@ -1,0 +1,75 @@
+"""
+RAG Pipeline Implementation
+============================
+Requires: chromadb, sentence-transformers
+"""
+import chromadb
+from chromadb.config import Settings
+from sentence_transformers import SentenceTransformer
+import logging
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+
+class DocumentRAG:
+    """RAG system built on Patram document parsing output."""
+
+    def __init__(self, collection_name: str = "bharatgen_docs"):
+        self.embedder = SentenceTransformer(EMBEDDING_MODEL)
+        self.client = chromadb.Client(Settings(anonymized_telemetry=False))
+        self.collection = self.client.get_or_create_collection(
+            name=collection_name, metadata={"hnsw:space": "cosine"}
+        )
+        self.doc_count = 0
+
+    def index_document(self, doc_id: str, patram_result, metadata=None):
+        """Index a Patram-processed document for retrieval."""
+        text = patram_result.markdown
+        if not text.strip():
+            return
+        chunks = self._chunk(text, max_words=500)
+        embeddings = self.embedder.encode(chunks, show_progress_bar=False)
+        ids = [f"{doc_id}_chunk_{i}" for i in range(len(chunks))]
+        metas = [{"doc_id": doc_id, "chunk": i, **(metadata or {})}
+                 for i in range(len(chunks))]
+        self.collection.add(
+            documents=chunks, embeddings=embeddings.tolist(),
+            ids=ids, metadatas=metas,
+        )
+        self.doc_count += 1
+        logger.info(f"Indexed '{doc_id}' into {len(chunks)} chunks")
+
+    def query(self, question: str, top_k: int = 5):
+        """Retrieve relevant passages for a question."""
+        q_emb = self.embedder.encode([question], show_progress_bar=False)[0]
+        results = self.collection.query(
+            query_embeddings=[q_emb.tolist()], n_results=top_k
+        )
+        passages = []
+        for i in range(len(results["documents"][0])):
+            passages.append({
+                "text": results["documents"][0][i],
+                "score": results["distances"][0][i],
+                "doc_id": results["metadatas"][0][i]["doc_id"],
+            })
+        return passages
+
+    def _chunk(self, text: str, max_words: int = 500):
+        paragraphs = text.split("\n\n")
+        chunks, current = [], ""
+        for para in paragraphs:
+            if len(current.split()) + len(para.split()) > max_words and current:
+                chunks.append(current.strip())
+                current = para
+            else:
+                current += "\n\n" + para if current else para
+        if current.strip():
+            chunks.append(current.strip())
+        return chunks or [text]
+
+    def get_stats(self):
+        return {"documents_indexed": self.doc_count,
+                "total_chunks": self.collection.count()}
