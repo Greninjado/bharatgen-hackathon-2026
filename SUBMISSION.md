@@ -106,7 +106,7 @@ We benchmarked Patram 1.5-7B across deployment configurations:
 - **Python:** 3.11, see `requirements.txt`
 - **Run:** `python scripts/run_eval.py --track all`
 - **Docker:** `docker build -t bharatgen . && docker run -p 8501:8501 bharatgen`
-- **Repo:** [GitHub URL — add after push]
+- **Repo:** https://github.com/Greninjado/bharatgen-hackathon-2026
 
 ## Team
 [Add team members]
