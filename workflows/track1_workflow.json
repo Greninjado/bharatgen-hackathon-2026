@@ -1,0 +1,37 @@
+{
+  "track": "Paperwork on Autopilot",
+  "domain": "GST Invoice Extraction",
+  "problem": "Small business owners in India spend hours manually entering GST invoice data into accounting software. Automated extraction eliminates this bottleneck.",
+  "model": "bharatgenai/Patram1.5-7B",
+  "hardware": "Apple M1 Max 64GB (MPS backend)",
+  "pipeline": [
+    {
+      "step": 1,
+      "name": "Document Input",
+      "description": "Upload GST invoice image (PNG/JPG/PDF page)"
+    },
+    {
+      "step": 2,
+      "name": "Patram 1.5 Processing",
+      "description": "Patram reads the page image, parses structure, extracts fields into JSON"
+    },
+    {
+      "step": 3,
+      "name": "Field Validation",
+      "description": "Cross-check extracted fields: GSTIN format validation, amount arithmetic verification"
+    },
+    {
+      "step": 4,
+      "name": "Confidence Scoring",
+      "description": "Apply multi-signal confidence scoring to flag uncertain extractions"
+    },
+    {
+      "step": 5,
+      "name": "Output",
+      "description": "Structured JSON output with field-level confidence scores"
+    }
+  ],
+  "test_cases": 15,
+  "baseline": "Manual entry (human benchmark) or Tesseract + GPT-4o Vision",
+  "metrics": ["field_accuracy", "extraction_f1", "processing_time", "abstention_rate"]
+}

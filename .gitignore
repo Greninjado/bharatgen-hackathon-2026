@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+
+# Model weights (too large for git)
+*.safetensors
+*.bin
+*.onnx
+*.pt
+
+# Data (generated synthetic docs)
+data/synthetic/invoice_*.png
+data/synthetic/invoice_*.json
+!data/synthetic/manifest.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Output
+data/evaluation_report.txt
+data/evaluation_report.json
