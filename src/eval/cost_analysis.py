@@ -143,10 +143,11 @@ def generate_cost_report() -> str:
     lines.append("| Config | Setup | Monthly | Cost/Doc | Latency | Accessible To |")
     lines.append("|--------|-------|---------|----------|---------|---------------|")
     for c in analysis["configs"]:
+        cost_str = "Free" if c["cost_per_doc"] == 0 else f"₹{c['cost_per_doc']:.2f}"
         lines.append(
             f"| {c['config']} | ₹{c['setup_cost_inr']:,} | "
             f"₹{c['monthly_cost_inr']:,.0f} | "
-            f"{'Free' if c['cost_per_doc'] == 0 else f'₹{c[\"cost_per_doc\"]:.2f}'} | "
+            f"{cost_str} | "
             f"{c['latency_ms']}ms | {c['affordable_to']} |"
         )
 
