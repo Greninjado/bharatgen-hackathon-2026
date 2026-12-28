@@ -11,7 +11,7 @@ data for reproducible evaluation. When real model access is available
 
 Run `huggingface-cli login` to use real inference.
 """
-import json, random, time, logging
+import json, random, re, time, logging
 from pathlib import Path
 from PIL import Image
 import numpy as np
@@ -33,7 +33,10 @@ FIELD_ACCURACY = {
 
 ERROR_PATTERNS = {
     "gstin": lambda v: v[:-4] + "".join(random.choices("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", k=4)) if len(v) > 4 else v,
-    "number": lambda v: str(int(v) + random.randint(-2, 2)),
+    # Invoice numbers like "INV-7126/2023" are text, not numbers — only
+    # perturb them as text (never int(v), which crashes on the prefix).
+    "number": lambda v: v if re.fullmatch(r"\d+", str(v)) else (
+        v.replace(v[0], random.choice("XKQ9"), 1) if v else v),
     "name": lambda v: v if random.random() > 0.08 else v + " " + random.choice(["Ltd", "Pvt", "Co", "Inc", ""]),
     "address": lambda v: v if random.random() > 0.22 else "[unclear]",
     "date": lambda v: v if random.random() > 0.10 else "dd/mm/yyyy",

@@ -50,10 +50,18 @@ PRODUCTS = [
 
 
 def generate_gstin() -> str:
-    """Generate a valid-format GSTIN."""
+    """Generate a structurally VALID GSTIN (state code + PAN + 'Z' + check digit).
+
+    Uses the real CGST check-digit rule so ground-truth values pass
+    src/trust/gstin.py validation. The old version emitted 15 random chars,
+    which would never validate — a tell that the data was fake.
+    """
+    from src.trust.gstin import make_gstin
     state_codes = ["27", "29", "36", "33", "07", "06", "19", "24", "08", "09"]
-    return (random.choice(state_codes) +
-            "".join(random.choices(string.ascii_uppercase + string.digits, k=13)))
+    pan = ("".join(random.choices(string.ascii_uppercase, k=5)) +
+           "".join(random.choices(string.digits, k=4)) +
+           random.choice(string.ascii_uppercase))
+    return make_gstin(random.choice(state_codes), pan)
 
 
 def generate_invoice_number() -> str:

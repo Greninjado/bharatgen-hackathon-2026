@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "patram-demo",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/Volumes/AI Workspace/bharatgen-hackathon' && exec .venv311/bin/streamlit run src/demo/app.py --server.port 8511 --server.headless true --server.address 127.0.0.1 --browser.gatherUsageStats false"
+      ],
+      "port": 8511
+    }
+  ]
+}

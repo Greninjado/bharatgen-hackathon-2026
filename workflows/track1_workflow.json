@@ -1,14 +1,13 @@
 {
-  "track": "Paperwork on Autopilot",
-  "domain": "GST Invoice Extraction",
+  "track": "Track 1 — Paperwork on Autopilot",
   "problem": "Small business owners in India spend hours manually entering GST invoice data into accounting software. Automated extraction eliminates this bottleneck.",
   "model": "bharatgenai/Patram1.5-7B",
-  "hardware": "Apple M1 Max 64GB (MPS backend)",
+  "hardware_note": "Developed on Apple M1 Max 64GB (MPS backend). Evaluation runs on any machine; the report records the actual device.",
   "pipeline": [
     {
       "step": 1,
       "name": "Document Input",
-      "description": "Upload GST invoice image (PNG/JPG/PDF page)"
+      "description": "Upload a GST invoice image (PNG/JPG/PDF page)"
     },
     {
       "step": 2,
@@ -18,20 +17,177 @@
     {
       "step": 3,
       "name": "Field Validation",
-      "description": "Cross-check extracted fields: GSTIN format validation, amount arithmetic verification"
+      "description": "Cross-check extracted fields: GSTIN structure + check-digit validation (src/trust/gstin.py), GST amount arithmetic (subtotal + total_gst = grand_total, line items sum = subtotal)"
     },
     {
       "step": 4,
       "name": "Confidence Scoring",
-      "description": "Apply multi-signal confidence scoring to flag uncertain extractions"
+      "description": "Multi-signal confidence scoring flags uncertain extractions for human review"
     },
     {
       "step": 5,
       "name": "Output",
-      "description": "Structured JSON output with field-level confidence scores"
+      "description": "Structured JSON with field-level confidence scores"
     }
   ],
-  "test_cases": 15,
-  "baseline": "Manual entry (human benchmark) or Tesseract + GPT-4o Vision",
-  "metrics": ["field_accuracy", "extraction_f1", "processing_time", "abstention_rate"]
+  "test_cases": [
+    {
+      "id": "case_01",
+      "doc": "invoice_000",
+      "image": "data/synthetic/invoice_000.png",
+      "ground_truth": "data/synthetic/invoice_000.json",
+      "focus_fields": ["invoice_number", "date", "seller_name", "buyer_name", "grand_total"],
+      "difficulty": "clean",
+      "checks": ["field_extraction", "gstin_validation", "gst_arithmetic"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_02",
+      "doc": "invoice_001",
+      "image": "data/synthetic/invoice_001.png",
+      "ground_truth": "data/synthetic/invoice_001.json",
+      "focus_fields": ["line_items", "subtotal"],
+      "difficulty": "clean",
+      "checks": ["line_items_count", "line_items_sum_equals_subtotal"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_03",
+      "doc": "invoice_002",
+      "image": "data/synthetic/invoice_002.png",
+      "ground_truth": "data/synthetic/invoice_002.json",
+      "focus_fields": ["seller_gstin", "buyer_gstin"],
+      "difficulty": "clean",
+      "checks": ["gstin_check_digit"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_04",
+      "doc": "invoice_005",
+      "image": "data/synthetic/invoice_005.png",
+      "ground_truth": "data/synthetic/invoice_005.json",
+      "focus_fields": ["seller_address", "buyer_address"],
+      "difficulty": "hard",
+      "checks": ["address_field_accuracy"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_05",
+      "doc": "invoice_008",
+      "image": "data/synthetic/invoice_008.png",
+      "ground_truth": "data/synthetic/invoice_008.json",
+      "focus_fields": ["total_gst", "grand_total"],
+      "difficulty": "clean",
+      "checks": ["gst_arithmetic"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_06",
+      "doc": "invoice_011",
+      "image": "data/synthetic/invoice_011.png",
+      "ground_truth": "data/synthetic/invoice_011.json",
+      "focus_fields": ["payment_terms", "date"],
+      "difficulty": "clean",
+      "checks": ["field_extraction"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_07",
+      "doc": "invoice_014",
+      "image": "data/synthetic/invoice_014.png",
+      "ground_truth": "data/synthetic/invoice_014.json",
+      "focus_fields": ["line_items", "subtotal", "total_gst"],
+      "difficulty": "hard",
+      "checks": ["line_items_count", "gst_arithmetic"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_08",
+      "doc": "invoice_017",
+      "image": "data/synthetic/invoice_017.png",
+      "ground_truth": "data/synthetic/invoice_017.json",
+      "focus_fields": ["seller_name", "buyer_name", "invoice_number"],
+      "difficulty": "clean",
+      "checks": ["field_extraction", "gstin_validation"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_09",
+      "doc": "invoice_020",
+      "image": "data/synthetic/invoice_020.png",
+      "ground_truth": "data/synthetic/invoice_020.json",
+      "focus_fields": ["buyer_address"],
+      "difficulty": "hard",
+      "checks": ["address_field_accuracy", "abstention_correctness"],
+      "expect_abstention": "sometimes"
+    },
+    {
+      "id": "case_10",
+      "doc": "invoice_022",
+      "image": "data/synthetic/invoice_022.png",
+      "ground_truth": "data/synthetic/invoice_022.json",
+      "focus_fields": ["line_items"],
+      "difficulty": "hard",
+      "checks": ["line_items_count", "line_items_sum_equals_subtotal"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_11",
+      "doc": "invoice_025",
+      "image": "data/synthetic/invoice_025.png",
+      "ground_truth": "data/synthetic/invoice_025.json",
+      "focus_fields": ["grand_total", "subtotal", "total_gst"],
+      "difficulty": "clean",
+      "checks": ["gst_arithmetic"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_12",
+      "doc": "invoice_028",
+      "image": "data/synthetic/invoice_028.png",
+      "ground_truth": "data/synthetic/invoice_028.json",
+      "focus_fields": ["date", "invoice_number", "payment_terms"],
+      "difficulty": "clean",
+      "checks": ["field_extraction"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_13",
+      "doc": "invoice_030",
+      "image": "data/synthetic/invoice_030.png",
+      "ground_truth": "data/synthetic/invoice_030.json",
+      "focus_fields": ["seller_gstin"],
+      "difficulty": "hard",
+      "checks": ["gstin_check_digit"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_14",
+      "doc": "invoice_032",
+      "image": "data/synthetic/invoice_032.png",
+      "ground_truth": "data/synthetic/invoice_032.json",
+      "focus_fields": ["line_items", "subtotal"],
+      "difficulty": "hard",
+      "checks": ["line_items_count", "gst_arithmetic"],
+      "expect_abstention": false
+    },
+    {
+      "id": "case_15",
+      "doc": "invoice_034",
+      "image": "data/synthetic/invoice_034.png",
+      "ground_truth": "data/synthetic/invoice_034.json",
+      "focus_fields": ["all_fields"],
+      "difficulty": "clean",
+      "checks": ["field_extraction", "gstin_validation", "gst_arithmetic"],
+      "expect_abstention": false
+    }
+  ],
+  "baseline": "Manual entry (human benchmark) or Tesseract + GPT-4o Vision (literature estimates, labeled in src/eval/baselines.py)",
+  "metrics": ["field_f1", "extraction_f1", "processing_time_ms", "abstention_rate", "gstin_validation_pass_rate", "retrieval_mrr"],
+  "evaluation_command": "python scripts/run_eval.py --docs 35 --track all",
+  "notes": [
+    "Each case's expected values live in its ground_truth JSON — the image is the input, the JSON is the reference.",
+    "Checks are implemented in src/trust (GSTIN structure + check digit, GST arithmetic) and src/eval (field F1).",
+    "Results are reproducible: the evaluation report records the actual engine (real model vs labeled simulation) and the actual hardware, so a judge re-running on any machine sees honest provenance."
+  ]
 }

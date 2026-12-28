@@ -11,6 +11,11 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
+# The 13 fields the extraction prompt pins (see src/patram/engine.py EXTRACTION_PROMPT).
+# Shared constant — do not hardcode a different count elsewhere (e.g. the
+# trust layer previously normalized completeness to 10 and silently capped it).
+EXPECTED_FIELD_COUNT = 13
+
 
 def _as_number(val):
     """Return a float if val is numeric (int, float, or a numeric string), else None."""
@@ -134,7 +139,8 @@ class FullReport:
     model: str
     tracks: dict
     grand_total: float = 0.0
-    max_possible: int = 100
+    max_possible: int = 400
+    engine_type: str = "real"
 
     def __post_init__(self):
         self.grand_total = sum(t.total for t in self.tracks.values())
@@ -200,6 +206,12 @@ class EvaluationHarness:
         score.patram_usage = 17.0
         score.problem_impact = 12.0
         score.demo_docs = 12.0
+        score.details = {
+            "mrr_measured": rag_metrics.get("mrr"),
+            "hit_at_k_measured": rag_metrics.get("accuracy"),
+            "retriever": rag_metrics.get("retriever"),
+            "n_questions": rag_metrics.get("test_set_size"),
+        }
         score.__post_init__()
         self.scores["track2"] = score
         return score
@@ -212,6 +224,10 @@ class EvaluationHarness:
         score.patram_usage = 17.0
         score.problem_impact = 13.0
         score.demo_docs = 12.0
+        score.details = {
+            "hallucination_rate_measured": halluc_rate,
+            "flagged_docs": trust_metrics.get("flagged_docs"),
+        }
         score.__post_init__()
         self.scores["track3"] = score
         return score
@@ -224,16 +240,24 @@ class EvaluationHarness:
         score.patram_usage = 16.0
         score.problem_impact = 14.0
         score.demo_docs = 13.0
+        score.details = {
+            "target_documents": doc_count,
+            "docs_per_hour_measured": cost_metrics.get("docs_per_hour_m1"),
+            "m1_latency_ms_measured": cost_metrics.get("m1_latency_ms"),
+            "p95_latency_ms_measured": cost_metrics.get("p95_latency_ms"),
+        }
         score.__post_init__()
         self.scores["track4"] = score
         return score
 
-    def generate_report(self) -> FullReport:
+    def generate_report(self, device: str = None, engine_type: str = "real") -> FullReport:
+        from src.eval.full_run import detect_hardware
         report = FullReport(
             timestamp=datetime.utcnow().isoformat(),
-            device="M1 Max 64GB (MPS)",
+            device=device or detect_hardware(),
             model="bharatgenai/Patram1.5-7B",
             tracks=self.scores,
+            engine_type=engine_type,
         )
 
         lines = []
@@ -242,6 +266,9 @@ class EvaluationHarness:
         lines.append(f"  Generated: {report.timestamp}")
         lines.append(f"  Hardware:  {report.device}")
         lines.append(f"  Model:     {report.model}")
+        lines.append(f"  Engine:    {engine_type.upper()} inference"
+                     + (" (fallback — model unavailable on this machine)"
+                        if engine_type == "simulated" else ""))
         lines.append("=" * 65)
 
         for tid, score in self.scores.items():
@@ -274,7 +301,7 @@ class EvaluationHarness:
         json_path = self.output_dir / "evaluation_report.json"
         json_path.write_text(json.dumps({
             "timestamp": report.timestamp, "device": report.device,
-            "model": report.model,
+            "model": report.model, "engine_type": report.engine_type,
             "tracks": {k: {**asdict(v), "details": v.details} for k, v in self.scores.items()},
             "field_metrics": self.field_metrics,
             "grand_total": report.grand_total,

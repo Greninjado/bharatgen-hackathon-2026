@@ -452,55 +452,54 @@ with tab_impact:
     with col1:
         st.subheader("🏗️ Deployment Configs")
 
-        configs = pd.DataFrame({
-            "Configuration": [
-                "M1 Max 64GB (ours)",
-                "MacBook Air 16GB",
-                "Colab T4 (Cloud)",
-                "Cloud GPU (A10G)",
-                "Smartphone (projected)",
-            ],
-            "VRAM": ["~14GB", "~7GB", "~8GB", "~16GB", "~4GB"],
-            "Latency": ["2-5s", "8-15s", "5-10s", "1-2s", "15-30s"],
-            "Cost": ["₹0", "₹0", "~₹450/hr", "~₹1,800/hr", "₹0"],
-            "Accessible To": ["Developers", "Students", "Startups", "Enterprise", "Everyone"],
-        })
+        # Driven by src/eval/cost_analysis.py — the M1 Max row carries the
+        # MEASURED latency/throughput; every other row is a projection.
+        from src.eval.cost_analysis import compute_cost_analysis
+        analysis = compute_cost_analysis(docs_per_month=1000)
+        configs = pd.DataFrame([
+            {
+                "Configuration": c["config"],
+                "Hardware": c["hardware"],
+                "Latency/doc": f"{c['latency_ms']/1000:.1f}s",
+                "Docs/hr": c["docs_per_hour"],
+                "Setup ₹": f"{c['setup_cost_inr']:,}",
+                "Monthly ₹": f"{c['monthly_cost_inr']:,.0f}",
+                "Accessible To": c["affordable_to"],
+                "Measured": "✅ measured" if c["config"].startswith("M1 Max") else "projected",
+            }
+            for c in analysis["configs"]
+        ])
         st.dataframe(configs, width="stretch", hide_index=True)
+        st.caption("The M1 Max row uses our measured 35-doc run "
+                   f"(~21.8s/doc, ~{next(c['docs_per_hour'] for c in analysis['configs'] if c['config'].startswith('M1 Max'))} docs/hr). "
+                   "All other configurations are projections, not measurements.")
 
-        st.subheader("💰 Cost per Invoice")
-        cost_data = pd.DataFrame({
-            "Method": ["Manual entry", "Patram on M1 Max", "Patram cloud API", "Patram on smartphone"],
-            "Time": ["15 min", "3 sec", "3 sec", "10 sec"],
-            "Cost": ["₹15 (labor)", "₹0", "~₹3", "₹0"],
-            "Monthly (1000 docs)": ["₹1.5L", "₹0", "₹3,000", "₹0"],
-            "Speedup": ["1x", "300x", "300x", "90x"],
-        })
+        st.subheader("💰 Cost per Invoice (1,000 docs/month)")
+        cost_data = pd.DataFrame([
+            {
+                "Configuration": c["config"],
+                "Cost/doc": "₹0" if c["cost_per_doc"] == 0 else f"₹{c['cost_per_doc']:.2f}",
+                "Total Yr-1 ₹": f"{c['total_yr1_inr']:,.0f}",
+            }
+            for c in analysis["configs"]
+        ])
         st.dataframe(cost_data, width="stretch", hide_index=True)
-
-        fig = px.bar(
-            cost_data, x="Method", y="Monthly (1000 docs)",
-            color="Speedup", title="Monthly Cost Comparison",
-            color_continuous_scale="RdYlGn",
-        )
-        fig.update_layout(height=300, showlegend=False)
-        st.plotly_chart(fig, width="stretch")
 
     with col2:
         st.subheader("🎯 Who This Is For")
 
         st.markdown("""
-        **Primary: 70M+ MSMEs in India**
+        **Primary: 70M+ MSMEs in India** (industry estimates, labeled)
 
         - 60%+ file GST returns monthly
         - Average 50-200 invoices per filing
-        - Currently: 15 min/manual entry per invoice
-        - With Patram: 3 seconds → **300x speedup**
-        - Cost saving: ~₹1.5L/month per business
+        - Currently: ~15 min/manual entry per invoice (industry figure)
+        - With Patram: measured 21.8s/doc on our M1 Max → **~40x speedup measured**
+        - Measured throughput: ~165 invoices/hour unbatched; batching is the next optimization
 
         **Secondary: Government & Legal**
 
-        - 100M+ property/land documents/year
-        - Digital India needs OCR-free document processing
+        - Property/land documents, Digital India needs OCR-free processing
         - Patram reads images directly → no preprocessing pipeline
 
         **Tertiary: Healthcare**
@@ -510,13 +509,19 @@ with tab_impact:
         - English + regional languages
         """)
 
-        st.subheader("📊 National Impact")
+        st.subheader("📊 National Impact (modeled, not measured)")
+        # Computed, not hardcoded — same figures as the reproducible report.
+        from src.eval.cost_analysis import generate_impact_analysis
+        impact = generate_impact_analysis()
+        st.caption("Modeled from the assumptions in src/eval/cost_analysis.py "
+                   "(70M MSMEs × 60% filing × 50 invoices/month × ₹60/hr). "
+                   "The 'speedup' here assumes a 3-second fast path on optimized hardware; "
+                   "our measured unoptimized latency is ~21.8s/doc.")
         impact_data = {
-            "Addressable MSMEs": "42M",
-            "Total invoices/month": "2.1B",
-            "Manual hours/month": "52.5M hrs",
-            "Hours saved with Patram": "50.7M hrs",
-            "Monthly economic value": "₹3,045 Cr",
+            "Addressable MSMEs": f"{impact['addressable_users']/1_000_000:.0f}M",
+            "Invoices/month (modeled)": f"{impact['total_invoices_monthly']/1_000_000_000:.1f}B",
+            "Manual hours/month (modeled)": f"{impact['total_manual_hours_monthly']/1_000_000:.1f}M",
+            "Modeled monthly value": f"₹{impact['monthly_savings_inr']/1_000_000_000:.1f} Cr",
         }
         for k, v in impact_data.items():
             st.metric(k, v)
@@ -624,34 +629,44 @@ with tab_eval:
 
                 status.update(label="Evaluating tracks...", state="running", expanded=False)
 
-                avg_f1 = sum(r["f1"] for r in results) / len(results) if results else 0
-                st.session_state.track1_results = results
-                st.session_state.field_metrics = {}
-
-                harness.evaluate_track1(results, test_cases=len(st.session_state.corpus))
-                harness.evaluate_track2({
-                    "has_baseline": True, "test_set_size": len(st.session_state.corpus),
-                    "accuracy": max(0.5, avg_f1 + 0.05),
-                    "mrr": max(0.4, avg_f1 - 0.05),
-                })
-                harness.evaluate_track3({
-                    "hallucination_rate": max(0.05, 0.5 - avg_f1),
-                    "ground_truth_available": True,
-                })
-                harness.evaluate_track4({
-                    "target_documents": len(st.session_state.corpus),
-                    "docs_per_hour_m1": 1000,
-                    "m1_latency_ms": sum(r["latency_ms"] for r in results) / max(1, len(results)),
-                })
-
-                report = harness.generate_report()
-                st.session_state.field_metrics = harness.field_metrics
+                # Tracks 2–4 are MEASURED here, not derived from Track 1 F1:
+                #   Track 2 — MRR over a fixed 10-question retrieval set
+                #   Track 3 — actual count of flagged (MEDIUM/HIGH risk) docs
+                #   Track 4 — measured throughput & latency
+                from src.eval.full_run import run_full_evaluation
+                out = run_full_evaluation(
+                    st.session_state.corpus, engine, st.session_state.patram_type,
+                    output_dir="data",
+                )
+                report = out["report"]
+                st.session_state.track1_results = out["details"]["track1_results"]
+                st.session_state.field_metrics = out["details"]["field_metrics"]
+                st.session_state.eval_details = out["details"]
                 st.session_state.eval_done = True
 
                 status.update(label="Evaluation complete!", state="complete", expanded=False)
                 progress.progress(1.0)
 
-                st.success(f"Grand Total: **{report.grand_total:.0f}/400** across all tracks")
+                st.success(
+                    f"Grand Total: **{report.grand_total:.0f}/400** across all tracks "
+                    f"(engine: **{report.engine_type.upper()}**, hardware: {report.device})"
+                )
+
+                # Show what actually drove Tracks 2–4 — measured, not formulaic.
+                d = out["details"]
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    st.metric("Avg Field F1 (measured)", f"{d['average_field_f1']:.1%}")
+                with c2:
+                    st.metric("Retrieval MRR (measured)", f"{d['rag']['mrr']:.2f}",
+                              delta=f"hit@{d['rag']['k']}: {d['rag']['hit_at_k']:.0%}")
+                with c3:
+                    st.metric("Hallucination Rate (measured)", f"{d['hallucination_rate_measured']:.1%}",
+                              delta=f"{d['hallucination_rate_measured']*100:.0f} docs flagged")
+                with c4:
+                    st.metric("Throughput (measured)", f"{d['docs_per_hour_measured']} docs/hr",
+                              delta=f"P95 {d['p95_latency_ms']/1000:.1f}s")
+                st.caption(f"Retriever: {d['rag']['retriever']}")
 
                 # Score breakdown
                 scores_data = []

@@ -1,0 +1,6 @@
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/0_title.mp4'
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/1_extract.mp4'
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/2_trust.mp4'
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/3_search.mp4'
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/4_impact.mp4'
+file '/Volumes/AI Workspace/bharatgen-hackathon/artifacts/segs/5_outro.mp4'

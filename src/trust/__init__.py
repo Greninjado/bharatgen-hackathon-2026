@@ -20,8 +20,10 @@ class ConfidenceScorer:
         # Signal 1: Model's own confidence
         signals["model_confidence"] = result.confidence
 
-        # Signal 2: Field completeness (0-1, normalized to 10 expected fields)
-        signals["field_completeness"] = min(1.0, len(result.json_fields) / 10.0)
+        # Signal 2: Field completeness (0-1, normalized to the 13 fields
+        # the extraction prompt pins — not 10, which silently capped it)
+        from src.eval import EXPECTED_FIELD_COUNT
+        signals["field_completeness"] = min(1.0, len(result.json_fields) / float(EXPECTED_FIELD_COUNT))
 
         # Signal 3: Abstention — binary penalty
         signals["abstention_penalty"] = 0.0 if result.abstained else 1.0
@@ -110,6 +112,15 @@ class HallucinationDetector:
         # Inconsistency check
         if result.abstained and result.json_fields and len(result.json_fields) > 5:
             issues.append("Abstained but extracted many fields — inconsistent")
+
+        # GSTIN check-digit validation (only when a value is present, not abstained)
+        from src.trust.gstin import is_valid_gstin
+        for key in ("seller_gstin", "buyer_gstin"):
+            val = result.json_fields.get(key)
+            if isinstance(val, str) and len(val) >= 15 and "determine" not in val.lower():
+                ok, reason = is_valid_gstin(val)
+                if not ok:
+                    issues.append(f"{key} '{val}' fails GSTIN validation ({reason})")
 
         # GST arithmetic consistency — the most common silent error on invoices.
         # subtotal + total_gst must equal grand_total, and the line items must

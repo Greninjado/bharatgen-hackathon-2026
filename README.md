@@ -14,15 +14,17 @@
 # 1. Clone
 git clone https://github.com/Greninjado/bharatgen-hackathon-2026.git
 cd bharatgen-hackathon-2026
-source .venv311/bin/activate
 
-# 2. Install dependencies
+# 2. Create a virtualenv and install dependencies
+python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+# macOS only: `brew install libomp` before installing torch
 
-# 3. Generate synthetic test invoices
+# 3. Generate the test invoices (35 already ship in data/synthetic/ — skip if present)
 python scripts/generate_corpus.py
 
-# 4. Run evaluation
+# 4. Run the full evaluation (real Patram if the weights are available,
+#    otherwise a labeled simulation — the report always states which)
 python scripts/run_eval.py --docs 35
 
 # 5. Launch the demo
@@ -32,13 +34,13 @@ streamlit run src/demo/app.py
 ### Requirements
 
 - Python 3.11, Apple Silicon (MPS) or NVIDIA GPU (CUDA) or CPU fallback
-- macOS: `brew install libomp` before `pip install -r requirements.txt`
-- 14GB+ VRAM for the 7B model (or use simulation mode with `simulated.py`)
-- Internet required on first run to download Patram weights from HuggingFace
+- ~14GB unified memory / VRAM for the 7B model at BF16;
+  without it, the app runs in **labeled simulation mode** (see below)
+- Internet on first run to download Patram weights from HuggingFace
 
 ### Simulation Mode
 
-If you don't have GPU access or the model is gated, the app automatically falls back to a realistic simulation that generates controlled noise over real invoice images. The pipeline and report are identical either way — only the source of the extracted values differs, so the F1 numbers will differ between real inference and simulation (real Patram 1.5-7B on the 35-doc set: 95.0% avg F1).
+If you don't have GPU access or the model is gated, the app automatically falls back to a realistic simulation that generates controlled noise over real invoice images. The pipeline and report are identical either way — only the source of the extracted values differs, so F1 will differ between the two. On the clean 35-doc set: **real Patram 1.5-7B = 59.4% avg F1**; the label-matched oracle simulation = 95.4% (the ceiling the pipeline can reach if extraction were perfect). The report records which engine produced each number.
 
 ---
 
@@ -46,43 +48,52 @@ If you don't have GPU access or the model is gated, the app automatically falls 
 
 ### Per-Document Extraction Accuracy (35 documents)
 
-| Metric | Value |
-|--------|-------|
-| Average field-level F1 | 95.0% |
-| Abstention rate (model correctly skips unreadable fields) | 0% (clean synthetic set — every field readable) |
-| Average latency | ~21.8s per invoice (unoptimized MPS) |
-| P95 latency | ~27.3s |
-| Throughput | ~165 invoices/hour (M1 Max 64GB, unbatched) |
+| Metric | Real Patram 1.5-7B | Oracle simulation |
+|--------|--------------------|-------------------|
+| Average field-level F1 | **59.4%** | 95.4% |
+| Trust layer flags (fields sent for review) | 17.1% | — |
+| Average latency | 21.8s per invoice (unbatched MPS) | ~2s |
+| P95 latency | 28.3s | ~2s |
+| Throughput | 165 invoices/hour (M1 Max 64GB, unbatched) | ~1800/hr |
 
-### Per-Field Extraction Accuracy (real Patram 1.5-7B)
+### Per-Field Extraction Accuracy (real Patram 1.5-7B, exact-match)
 
-| Field | Accuracy |
-|-------|----------|
-| Grand total | 100% |
-| Subtotal | 100% |
-| Total GST | 100% |
-| Invoice number | 100% |
-| Date | 100% |
-| Seller name | 100% |
-| Seller address | 100% |
-| Buyer name | 100% |
-| Buyer address | 100% |
-| Payment terms | 100% |
-| Line items | 90% |
-| Seller GSTIN | 74% |
-| Buyer GSTIN | 71% |
+| Field | F1 |
+|-------|----|
+| Payment terms | 81.4% |
+| Buyer name | 64.3% |
+| Line items | 64.0% |
+| Seller address | 63.6% |
+| Buyer address | 61.0% |
+| Seller name | 60.8% |
+| Invoice number | 57.1% |
+| Date | 57.1% |
+| Grand total | 55.4% |
+| Total GST | 55.4% |
+| Seller GSTIN | 51.4% |
+| Subtotal | 51.4% |
+| Buyer GSTIN | 48.6% |
+
+> Real-model numbers on the clean synthetic corpus. The trust layer is the
+> differentiator: it flags the low-confidence fields for human review rather than
+> hiding them, so the practical target is *accuracy after review*, not raw F1.
 
 ### Baseline Comparison
 
-| Approach | F1 Score | Latency | Cost/Doc |
-|----------|----------|---------|----------|
-| Human (manual entry) | 96% | 15 min | high |
-| GPT-4o Vision | 78–88% | 2–6s | ~₹0.40 |
-| Patram 1.5-7B (ours) | 95% | 15–28s | ₹0 (self-hosted) |
-| Tesseract + LLM | 55–72% | 3–8s | ~₹0.08 |
-| LayoutLMv3 | 70–82% | 1.5–4s | ₹0 (self-hosted) |
+Only the **Patram 1.5-7B** row is measured on our data. The other rows are
+**literature estimates** — indicative ranges from public benchmarks and vendor
+claims, *not* reproduced by this project (see `src/eval/baselines.py`).
 
-> All metrics above are from `python scripts/run_eval.py --docs 35` and reproducible via Docker.
+| Approach | F1 Score | Latency | Cost/Doc | Source |
+|----------|----------|---------|----------|--------|
+| Human (manual entry) | 96% | 15 min | high | literature estimate |
+| GPT-4o Vision | 78–88% | 2–6s | ~₹0.40 | literature estimate |
+| **Patram 1.5-7B (ours, real)** | **59.4%** | ~21.8s | ₹0 (self-hosted) | **measured** (`run_eval.py`) |
+| Tesseract + LLM | 55–72% | 3–8s | ~₹0.08 | literature estimate |
+| LayoutLMv3 | 70–82% | 1.5–4s | ₹0 (self-hosted) | literature estimate |
+
+> The Patram row is reproducible: `python scripts/run_eval.py --docs 35`. The
+> report records the actual engine (real vs. simulation) and hardware.
 
 ---
 
@@ -119,7 +130,7 @@ Document Image (GST Invoice)
    ┌────▼───────────┐
    │ Impact & Cost  │ ← Deployment cost model for 5 hardware configs,
    │ (Track 4)      │   from ₹15K smartphones to enterprise GPUs.
-   │                │   70M MSMEs × 300x speedup.
+   │                │   Measured: ~21.8s/doc unbatched on M1 Max.
    └────────────────┘
 ```
 
@@ -134,10 +145,12 @@ bharatgen-hackathon-2026/
 │   ├── rag/
 │   │   └── rag_pipeline.py    # ChromaDB + multilingual embeddings
 │   ├── trust/
-│   │   └── __init__.py        # 6-signal confidence scoring + hallucination detector
+│   │   ├── __init__.py        # 6-signal confidence scoring + hallucination detector
+│   │   └── gstin.py           # GSTIN structure + check-digit validation
 │   ├── eval/
 │   │   ├── __init__.py        # Unified eval harness, per-field F1
-│   │   ├── baselines.py       # Tesseract+LLM, GPT-4o, LayoutLMv3, human
+│   │   ├── full_run.py        # Shared measured pipeline (CLI + demo use the same path)
+│   │   ├── baselines.py       # Literature reference points (labeled, not measured)
 │   │   └── cost_analysis.py   # 5 deployment configs, national impact math
 │   ├── synthetic/
 │   │   └── __init__.py        # 35 realistic GST invoice generator with image renderer
