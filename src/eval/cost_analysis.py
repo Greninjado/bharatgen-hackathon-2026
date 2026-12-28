@@ -25,12 +25,13 @@ class DeploymentConfig:
 
 # Real-world Indian deployment configurations
 DEPLOYMENT_CONFIGS = [
+    # M1 Max row reflects the measured 35-doc run (~21.8s unbatched MPS, ~165 docs/hour).
     DeploymentConfig(
         name="M1 Max 64GB (Dev)",
         hardware="Apple M1 Max, 64GB unified",
-        vram_gb=14.0, latency_per_page_ms=3200,
+        vram_gb=14.0, latency_per_page_ms=21757,
         cost_setup_inr=250000, cost_per_hour_inr=0,
-        docs_per_hour=1125, affordable_to="Developers / Researchers",
+        docs_per_hour=165, affordable_to="Developers / Researchers",
         quantized=False,
     ),
     DeploymentConfig(

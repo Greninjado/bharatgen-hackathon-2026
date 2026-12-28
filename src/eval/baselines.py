@@ -1,7 +1,14 @@
 """
 Baseline Comparison Module
 ============================
-Compares Patram against baseline approaches for fair evaluation.
+Literature reference points for context.
+
+IMPORTANT: the numbers below are NOT measured by this project. They are
+indicative ranges drawn from public benchmarks and vendor claims for each
+approach. Only the Patram row in a comparison table is measured here
+(`scripts/run_eval.py`). Any table built from this module must label these
+rows "literature estimate", not "measured on our data" — otherwise the
+comparison is fabricated.
 """
 import json, time, logging, random
 from typing import Dict, List
@@ -18,10 +25,14 @@ class BaselineResult:
     latency_ms: float
     cost_per_doc: float
     details: dict
+    measured: bool = False  # True only when this project actually ran the baseline
 
 
 class BaselineComparator:
-    """Compare Patram against baseline document extraction approaches."""
+    """Reference points against which Patram is compared.
+
+    These rows are literature estimates, not measurements — see module docstring.
+    """
 
     def __init__(self):
         self.baselines = {

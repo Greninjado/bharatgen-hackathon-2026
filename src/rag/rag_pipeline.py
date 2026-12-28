@@ -35,7 +35,7 @@ class DocumentRAG:
         ids = [f"{doc_id}_chunk_{i}" for i in range(len(chunks))]
         metas = [{"doc_id": doc_id, "chunk": i, **(metadata or {})}
                  for i in range(len(chunks))]
-        self.collection.add(
+        self.collection.upsert(
             documents=chunks, embeddings=embeddings.tolist(),
             ids=ids, metadatas=metas,
         )

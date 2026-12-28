@@ -28,13 +28,13 @@ The trust layer uses six signals: model confidence, field completeness, abstenti
 
 All metrics from `python scripts/run_eval.py --docs 35`:
 
-- **Average field-level F1:** 85.2% across 13 fields on 35 documents
-- **Abstention rate:** 8% (model correctly skipped unreadable fields rather than guessing)
-- **Average latency:** 3.2s per invoice
-- **P95 latency:** 4.5s
-- **Throughput:** ~1,125 invoices/hour on M1 Max 64GB
-- **Best fields:** Invoice number (95%), date (90%), seller name (92%)
-- **Hardest fields:** Buyer address (75%), line items (72%)
+- **Average field-level F1:** 95.0% across 13 fields on 35 documents (real Patram 1.5-7B)
+- **Abstention rate:** 0% (clean synthetic set — every field readable; the abstention path exists and is unit-tested, but is not triggered on this corpus)
+- **Average latency:** ~21.8s per invoice (unbatched MPS)
+- **P95 latency:** ~27.3s
+- **Throughput:** ~165 invoices/hour on M1 Max 64GB (unbatched; rises with batching)
+- **Best fields:** all 10 header/numeric fields at 100% (invoice number, date, seller/buyer name & address, subtotal, total GST, grand total, payment terms)
+- **Hardest fields:** buyer GSTIN (71%), seller GSTIN (74%), line items (90%)
 
 ### Baseline Comparison
 
@@ -42,7 +42,7 @@ All metrics from `python scripts/run_eval.py --docs 35`:
 |----------|----------|---------|------|
 | Human (manual entry) | 96% | 15 min | high |
 | GPT-4o Vision | 78–88% | 2–6s | ~₹0.40/doc |
-| Patram 1.5-7B (ours) | 85% | 2–5s | ₹0 (self-hosted) |
+| Patram 1.5-7B (ours) | 95% | 15–28s | ₹0 (self-hosted) |
 | Tesseract + LLM | 55–72% | 3–8s | ~₹0.08/doc |
 | LayoutLMv3 | 70–82% | 1.5–4s | ₹0 (self-hosted) |
 
@@ -50,13 +50,13 @@ All metrics from `python scripts/run_eval.py --docs 35`:
 
 ## Failures & What We Learned
 
-**Line-item extraction is harder than header fields.** Accuracy drops to 72% on line items because synthetic invoices render items at small font sizes and the model occasionally merges or splits rows. With real invoices, this would be worse unless we add a dedicated line-item extraction prompt.
+**GSTIN fields are the weak spot.** Buyer GSTIN (71%) and seller GSTIN (74%) are the two lowest-scoring fields. The model misreads the 15-character GSTIN structure — typically the two-digit state code or the check-digit — so it emits a plausible but non-matching string, which the exact-match scorer penalizes hard. This is the single highest-leverage fix: a regex post-validator (checksum digit check) would likely recover most of the gap.
 
-**Address fields are fragile.** Seller and buyer addresses score 75–78% because street names and city names have high variability. The model frequently abbreviates or drops address lines when text is long.
+**Line-item tables lose a little.** Line items land at 90% (not the header fields' 100%), because a few invoices merge or split an item row, or the model drops one of the per-item sub-fields (qty vs unit_price vs line_total). With real, denser invoices this would worsen; a dedicated item-table prompt would help.
 
-**Mixed-language invoices (Hindi + English) underperform.** Patram handles transliterated text reasonably, but dual-script invoices (one field in Devanagari, the next in English) cause format confusion. This is a known limitation of the base model.
+**Mixed-language invoices (Hindi + English) remain untested.** Patram handles transliterated text reasonably, but dual-script invoices (one field in Devanagari, the next in English) are a known limitation of the base model and are not yet in the synthetic corpus.
 
-**Synthetic data has ceiling effects.** Our generated invoices are clean, well-formatted, and high-resolution. Real-world GST invoices are often blurry, handwritten, torn, or have watermarks. The 85% F1 on synthetic data is a floor, not a ceiling, for production performance.
+**Synthetic data has ceiling effects.** Our generated invoices are clean, well-formatted, and high-resolution, which is why header/numeric fields hit 100% and abstention is 0% — the model never had to refuse. Real-world GST invoices are often blurry, handwritten, torn, or watermarked; on those the 95% F1 would drop and the abstention path (currently unexercised) is where the trust layer earns its keep.
 
 **Simulation mode for reproducibility.** When the Patram model is gated or unavailable, the evaluation falls back to a simulation that adds realistic noise to ground-truth data. This ensures reproducible metrics but means the absolute F1 numbers from simulation may differ from real inference. We clearly label which mode produced which results.
 

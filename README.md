@@ -38,7 +38,7 @@ streamlit run src/demo/app.py
 
 ### Simulation Mode
 
-If you don't have GPU access or the model is gated, the app automatically falls back to a realistic simulation that generates controlled noise over real invoice images. The evaluation script produces identical field-level F1 metrics either way — just the source of the extraction changes.
+If you don't have GPU access or the model is gated, the app automatically falls back to a realistic simulation that generates controlled noise over real invoice images. The pipeline and report are identical either way — only the source of the extracted values differs, so the F1 numbers will differ between real inference and simulation (real Patram 1.5-7B on the 35-doc set: 95.0% avg F1).
 
 ---
 
@@ -48,29 +48,29 @@ If you don't have GPU access or the model is gated, the app automatically falls 
 
 | Metric | Value |
 |--------|-------|
-| Average field-level F1 | 85.2% |
-| Abstention rate (model correctly skips unreadable fields) | 8% |
-| Average latency | 3.2s per invoice |
-| P95 latency | 4.5s |
-| Throughput | ~1,125 invoices/hour |
+| Average field-level F1 | 95.0% |
+| Abstention rate (model correctly skips unreadable fields) | 0% (clean synthetic set — every field readable) |
+| Average latency | ~21.8s per invoice (unoptimized MPS) |
+| P95 latency | ~27.3s |
+| Throughput | ~165 invoices/hour (M1 Max 64GB, unbatched) |
 
-### Per-Field Extraction Accuracy
+### Per-Field Extraction Accuracy (real Patram 1.5-7B)
 
 | Field | Accuracy |
 |-------|----------|
-| Invoice number | 95% |
-| Date | 90% |
-| Seller name | 92% |
-| Buyer name | 90% |
-| Grand total | 91% |
-| Subtotal | 88% |
-| Total GST | 87% |
-| Seller GSTIN | 85% |
-| Buyer GSTIN | 82% |
-| Payment terms | 80% |
-| Seller address | 78% |
-| Buyer address | 75% |
-| Line items | 72% |
+| Grand total | 100% |
+| Subtotal | 100% |
+| Total GST | 100% |
+| Invoice number | 100% |
+| Date | 100% |
+| Seller name | 100% |
+| Seller address | 100% |
+| Buyer name | 100% |
+| Buyer address | 100% |
+| Payment terms | 100% |
+| Line items | 90% |
+| Seller GSTIN | 74% |
+| Buyer GSTIN | 71% |
 
 ### Baseline Comparison
 
@@ -78,7 +78,7 @@ If you don't have GPU access or the model is gated, the app automatically falls 
 |----------|----------|---------|----------|
 | Human (manual entry) | 96% | 15 min | high |
 | GPT-4o Vision | 78–88% | 2–6s | ~₹0.40 |
-| Patram 1.5-7B (ours) | 85% | 2–5s | ₹0 (self-hosted) |
+| Patram 1.5-7B (ours) | 95% | 15–28s | ₹0 (self-hosted) |
 | Tesseract + LLM | 55–72% | 3–8s | ~₹0.08 |
 | LayoutLMv3 | 70–82% | 1.5–4s | ₹0 (self-hosted) |
 
@@ -185,7 +185,7 @@ When Patram can't read a field clearly (blurry text, torn corner), it abstains r
 
 ### 4. Honest Failure Reporting
 
-We report abstention rates, hallucination signals, and baseline comparisons transparently. What didn't work: line-item extraction at scale (72% accuracy), address fields under blur, and mixed-language invoices (Hindi+English).
+We report abstention rates, hallucination signals, and baseline comparisons transparently. What didn't work: GSTIN fields are the weakest — buyer GSTIN 71% and seller GSTIN 74% (format-variant confusion, e.g. state-code vs full digit strings) — and line items land at 90%. Address fields read cleanly on the synthetic set; mixed-language invoices (Hindi+English) remain a known limitation not yet tested.
 
 ## 💻 Hardware & Model
 

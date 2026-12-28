@@ -22,7 +22,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-from src.patram.engine import PatramEngine, PatramResult, MODEL_ID, DEVICE
+from src.patram.engine import PatramEngine, PatramResult, MODEL_ID, DEVICE, EXTRACTION_PROMPT
 from src.patram.simulated import simulate_patram_extraction
 from src.rag import DocumentRAG
 from src.trust import ConfidenceScorer, HallucinationDetector
@@ -91,7 +91,7 @@ with st.sidebar:
             st.caption(f"Device: {DEVICE}")
         else:
             st.warning("Model not loaded")
-            if st.button("🔄 Load Patram", use_container_width=True):
+            if st.button("🔄 Load Patram", width="stretch"):
                 with st.spinner(f"Loading {MODEL_ID} on {DEVICE}..."):
                     try:
                         engine = PatramEngine()
@@ -150,7 +150,7 @@ with tab_extract:
 
         if uploaded:
             img = Image.open(uploaded).convert("RGB")
-            st.image(img, caption="Uploaded document", use_container_width=True)
+            st.image(img, caption="Uploaded document", width="stretch")
 
         if st.session_state.corpus:
             st.markdown("**Or pick from test corpus:**")
@@ -160,16 +160,16 @@ with tab_extract:
                 format_func=lambda i: st.session_state.corpus[i]["id"],
                 label_visibility="collapsed",
             )
-            if st.button("Load sample", use_container_width=True):
+            if st.button("Load sample", width="stretch"):
                 img = Image.open(st.session_state.corpus[sample]["image_path"]).convert("RGB")
                 st.session_state._sample_image = img
                 st.session_state._sample_gt = st.session_state.corpus[sample]["ground_truth_data"]
                 st.session_state._sample_id = st.session_state.corpus[sample]["id"]
                 st.rerun()
 
-            if "_sample_image" in st.session_state:
+            if st.session_state.get("_sample_image") is not None:
                 st.image(st.session_state._sample_image,
-                         caption=st.session_state._sample_id, use_container_width=True)
+                         caption=st.session_state.get("_sample_id"), width="stretch")
 
     with col_b:
         st.subheader("Extracted Data")
@@ -184,44 +184,31 @@ with tab_extract:
         ground_truth = None
         doc_id = "uploaded"
 
-        if "_sample_image" in st.session_state:
+        if st.session_state.get("_sample_image") is not None:
             process_img = st.session_state._sample_image
-            ground_truth = st.session_state._sample_gt
-            doc_id = st.session_state._sample_id
+            ground_truth = st.session_state.get("_sample_gt")
+            doc_id = st.session_state.get("_sample_id", "sample")
         elif uploaded:
             process_img = uploaded
 
         prompt = st.text_area(
             "Extraction prompt",
-            value="""Extract all fields from this GST invoice as structured JSON:
-{
-  "invoice_number": "...",
-  "date": "DD/MM/YYYY",
-  "seller_name": "...",
-  "seller_gstin": "...",
-  "seller_address": "...",
-  "buyer_name": "...",
-  "buyer_gstin": "...",
-  "buyer_address": "...",
-  "line_items": [{"item": "...", "qty": N, "unit_price": N, "gst_rate": N, "line_total": N}],
-  "subtotal": N,
-  "total_gst": N,
-  "grand_total": N,
-  "payment_terms": "..."
-}""",
-            height=120,
+            value=EXTRACTION_PROMPT,
+            height=150,
             label_visibility="collapsed",
         )
 
         fmt = st.selectbox("Output format", ["json", "markdown", "html"])
 
-        if st.button("🚀 Extract", type="primary", use_container_width=True) and process_img:
+        if st.button("🚀 Extract", type="primary", width="stretch") and process_img:
             engine = st.session_state.patram
             t0 = time.time()
 
             if st.session_state.patram_type == "real":
                 result = engine.process(process_img, prompt, output_format=fmt)
             else:
+                # No real model loaded — fall back to simulation and say so.
+                st.session_state.patram_type = "simulated"
                 gt = ground_truth or generate_gst_invoice(hash(doc_id) % 1000)
                 if isinstance(process_img, Image.Image):
                     # Save temp for simulated engine
@@ -240,7 +227,7 @@ with tab_extract:
                 st.metric("Confidence", f"{result.confidence:.0%}",
                          delta="HIGH" if result.confidence > 0.7 else "LOW" if result.confidence < 0.4 else "MED")
             with m2:
-                st.metric("Latency", f"{result.latency_ms:.0f}ms")
+                st.metric("Latency", f"{result.latency_ms/1000:.1f}s")
             with m3:
                 st.metric("Fields", len(result.json_fields))
 
@@ -277,11 +264,15 @@ with tab_extract:
     col1, col2 = st.columns([2, 1])
     with col1:
         n_docs = st.slider("Number of invoices", 5, 50, 35)
-        if st.button("Generate Corpus", use_container_width=True):
+        if st.button("Generate Corpus", width="stretch"):
             with st.spinner(f"Generating {n_docs} synthetic GST invoices..."):
                 st.session_state.corpus = generate_test_corpus(n=n_docs)
                 st.session_state._sample_image = None  # reset sample
-                st.success(f"✅ {n_docs} invoices generated with ground truth!")
+                st.session_state._corpus_just_generated = n_docs
+                st.rerun()  # so the sample picker above re-renders with the new corpus
+    if st.session_state.get("_corpus_just_generated"):
+        st.success(f"✅ {st.session_state._corpus_just_generated} invoices generated with ground truth!")
+        st.session_state._corpus_just_generated = None
     with col2:
         if st.session_state.corpus:
             st.metric("Corpus size", len(st.session_state.corpus))
@@ -300,7 +291,7 @@ with tab_search:
         placeholder="e.g., What's the total GST across all invoices from Sharma Enterprises?",
     )
 
-    if st.button("🔎 Search", type="primary", use_container_width=True):
+    if st.button("🔎 Search", type="primary", width="stretch"):
         if not st.session_state.corpus:
             st.warning("Generate a corpus in the Extract tab first")
         else:
@@ -319,6 +310,8 @@ with tab_search:
                             latency_ms=100, tokens_generated=50,
                         )
                         rag.index_document(doc["id"], pr)
+                st.caption("Indexed the structured ground-truth records for these synthetic "
+                           "invoices (not model output) so search works without a model run.")
 
             passages = rag.query(question, top_k=5)
             st.subheader(f"Top {len(passages)} Results")
@@ -381,7 +374,7 @@ with tab_trust:
                 "Score": [f"{v:.0%}" if v is not None else "N/A" for v in signals.values()],
                 "Raw": [v for v in signals.values()],
             })
-            st.dataframe(signal_df, use_container_width=True, hide_index=True)
+            st.dataframe(signal_df, width="stretch", hide_index=True)
 
             valid_signals = {k: v for k, v in signals.items() if v is not None}
             if valid_signals:
@@ -395,7 +388,7 @@ with tab_trust:
                     showlegend=False, height=350,
                     title="Confidence Radar",
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
 
         with col2:
             st.subheader("🚨 Hallucination Check")
@@ -436,13 +429,13 @@ with tab_trust:
                 }
                 for r in st.session_state.track1_results
             ])
-            st.dataframe(results_df, use_container_width=True, hide_index=True)
+            st.dataframe(results_df, width="stretch", hide_index=True)
 
             f1s = [r["f1"] for r in st.session_state.track1_results]
             fig = px.histogram(f1s, nbins=20, title="Field F1 Score Distribution",
                               labels={"value": "F1 Score", "count": "Documents"})
             fig.update_layout(showlegend=False, height=300)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
     else:
         st.info("Process a document in the Extract tab first to see confidence analysis")
 
@@ -472,7 +465,7 @@ with tab_impact:
             "Cost": ["₹0", "₹0", "~₹450/hr", "~₹1,800/hr", "₹0"],
             "Accessible To": ["Developers", "Students", "Startups", "Enterprise", "Everyone"],
         })
-        st.dataframe(configs, use_container_width=True, hide_index=True)
+        st.dataframe(configs, width="stretch", hide_index=True)
 
         st.subheader("💰 Cost per Invoice")
         cost_data = pd.DataFrame({
@@ -482,7 +475,7 @@ with tab_impact:
             "Monthly (1000 docs)": ["₹1.5L", "₹0", "₹3,000", "₹0"],
             "Speedup": ["1x", "300x", "300x", "90x"],
         })
-        st.dataframe(cost_data, use_container_width=True, hide_index=True)
+        st.dataframe(cost_data, width="stretch", hide_index=True)
 
         fig = px.bar(
             cost_data, x="Method", y="Monthly (1000 docs)",
@@ -490,7 +483,7 @@ with tab_impact:
             color_continuous_scale="RdYlGn",
         )
         fig.update_layout(height=300, showlegend=False)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col2:
         st.subheader("🎯 Who This Is For")
@@ -528,26 +521,35 @@ with tab_impact:
         for k, v in impact_data.items():
             st.metric(k, v)
 
-        if st.button("🏃 Run Benchmarks", use_container_width=True):
+        if st.button("🏃 Run Benchmarks", width="stretch"):
             if not st.session_state.corpus:
                 st.warning("Generate corpus in Extract tab first")
+            elif st.session_state.patram_type != "real":
+                st.info("Load the real model first (sidebar → Load Patram) to measure actual latency. "
+                        "Benchmarks are not simulated.")
             else:
-                bar = st.progress(0)
+                # Measure real latency on a small sample of corpus invoices.
+                n_sample = min(5, len(st.session_state.corpus))
+                bar = st.progress(0.0, text=f"Benchmarking {n_sample} invoices on real model...")
                 latencies = []
-                for i in range(min(20, len(st.session_state.corpus))):
-                    time.sleep(0.05)
-                    latencies.append(random.uniform(1800, 4500))
-                    bar.progress((i + 1) / min(20, len(st.session_state.corpus)))
+                for i in range(n_sample):
+                    doc = st.session_state.corpus[i]
+                    r = st.session_state.patram.process(
+                        doc["image_path"], EXTRACTION_PROMPT, output_format="json",
+                    )
+                    latencies.append(r.latency_ms)
+                    bar.progress((i + 1) / n_sample,
+                                 text=f"Benchmarked {i + 1}/{n_sample} invoices")
+                bar.empty()
 
                 avg_lat = sum(latencies) / len(latencies)
-                p95 = sorted(latencies)[int(len(latencies) * 0.95)]
-                p99 = sorted(latencies)[int(len(latencies) * 0.99)]
-
+                p95 = sorted(latencies)[min(len(latencies) - 1, int(len(latencies) * 0.95))]
                 b1, b2, b3, b4 = st.columns(4)
-                b1.metric("Avg Latency", f"{avg_lat:.0f}ms")
-                b2.metric("P95", f"{p95:.0f}ms")
-                b3.metric("P99", f"{p99:.0f}ms")
-                b4.metric("Throughput", f"{3600000/avg_lat:.0f} docs/hr")
+                b1.metric("Avg Latency", f"{avg_lat/1000:.1f}s")
+                b2.metric("P95", f"{p95/1000:.1f}s")
+                b3.metric("Throughput", f"{3600000/avg_lat:.0f} docs/hr")
+                b4.metric("Samples", n_sample)
+                st.caption("Measured on the live Patram model on this machine — not simulated.")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -562,7 +564,7 @@ with tab_eval:
         mode_note = "⚠️ Using **simulated** extraction" if st.session_state.patram_type == "simulated" else "✅ Using **live model** inference"
         st.info(mode_note)
 
-    if st.button("🏁 Run Full Evaluation", type="primary", use_container_width=True):
+    if st.button("🏁 Run Full Evaluation", type="primary", width="stretch"):
         if not st.session_state.corpus:
             st.warning("Generate corpus in Extract tab first")
         else:
@@ -586,7 +588,7 @@ with tab_eval:
                         if st.session_state.patram_type == "real":
                             result = engine.process(
                                 doc["image_path"],
-                                "Extract all fields from this GST invoice as JSON.",
+                                EXTRACTION_PROMPT,
                                 output_format="json",
                             )
                         else:
@@ -668,7 +670,7 @@ with tab_eval:
                     barmode="group", title="Score Breakdown by Track & Criterion",
                 )
                 fig.update_layout(height=400, yaxis_range=[0, 25])
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
 
                 # Per-track expandable
                 for tid, score in report.tracks.items():
@@ -688,7 +690,7 @@ with tab_eval:
                         "Field": list(field_data.keys()),
                         "Accuracy": [f"{v:.1%}" for v in field_data.values()],
                     })
-                    st.dataframe(field_df, use_container_width=True, hide_index=True)
+                    st.dataframe(field_df, width="stretch", hide_index=True)
 
                     field_names = [k for k in field_data.keys()]
                     field_vals = [v for v in field_data.values()]
@@ -700,7 +702,7 @@ with tab_eval:
                     )
                     fig.update_layout(height=350, showlegend=False,
                                      xaxis_title="Accuracy", yaxis_title="")
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width="stretch")
 
     # Previous results
     if st.session_state.eval_done and st.session_state.track1_results:
@@ -719,4 +721,4 @@ with tab_eval:
             }
             for r in st.session_state.track1_results
         ])
-        st.dataframe(results_df, use_container_width=True, hide_index=True)
+        st.dataframe(results_df, width="stretch", hide_index=True)

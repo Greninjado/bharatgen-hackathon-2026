@@ -61,13 +61,19 @@ def run_all_tracks(corpus_dir="data/synthetic", n_docs=35):
     engine, engine_type = get_patram_engine()
     log.info(f"Engine: {engine_type}")
 
+    # The schema-pinned prompt used for real inference (same as the demo)
+    real_prompt = None
+    if engine_type == "real":
+        from src.patram.engine import EXTRACTION_PROMPT
+        real_prompt = EXTRACTION_PROMPT
+
     # Step 3: Process all documents
     harness = EvaluationHarness(output_dir="data")
     scorer = ConfidenceScorer()
     detector = HallucinationDetector()
     track1_results = []
 
-    test_limit = min(15, len(corpus))
+    test_limit = min(n_docs, len(corpus))
     log.info(f"Processing {test_limit} documents for Track 1...")
 
     for i, doc in enumerate(corpus[:test_limit]):
@@ -75,7 +81,7 @@ def run_all_tracks(corpus_dir="data/synthetic", n_docs=35):
             if engine_type == "real":
                 result = engine.process(
                     doc["image_path"],
-                    "Extract all fields from this GST invoice as JSON.",
+                    real_prompt,
                     output_format="json",
                 )
             else:

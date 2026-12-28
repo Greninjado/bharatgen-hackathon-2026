@@ -12,6 +12,21 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 
 
+def _as_number(val):
+    """Return a float if val is numeric (int, float, or a numeric string), else None."""
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        cleaned = val.replace("₹", "").replace(",", "").strip()
+        try:
+            return float(cleaned)
+        except ValueError:
+            return None
+    return None
+
+
 def field_f1(predicted: dict, ground_truth: dict) -> dict:
     """Compute per-field accuracy, precision, recall, F1."""
     gt_keys = set(ground_truth.keys())
@@ -36,7 +51,13 @@ def field_f1(predicted: dict, ground_truth: dict) -> dict:
         gt_str = str(gt_val).strip().lower()
         pred_str = str(pred_val).strip().lower()
 
-        if gt_str == pred_str:
+        # Numeric equality first: 12030 and 12030.0 (or "₹13,952.40") are the
+        # same value even though their string forms differ.
+        gt_num = _as_number(gt_val)
+        pred_num = _as_number(pred_val)
+        if gt_num is not None and pred_num is not None and abs(gt_num - pred_num) <= 0.01:
+            results[key] = {"correct": True, "f1": 1.0}
+        elif gt_str == pred_str:
             results[key] = {"correct": True, "f1": 1.0}
         elif gt_str in pred_str or pred_str in gt_str:
             results[key] = {"correct": True, "f1": 0.7}
@@ -234,7 +255,10 @@ class EvaluationHarness:
             if tid in self.field_metrics:
                 lines.append(f"\n  Field-level metrics:")
                 for k, v in self.field_metrics[tid].items():
-                    lines.append(f"    {k:30s}: {v:.1%}")
+                    if k == "avg_latency_ms":
+                        lines.append(f"    {k:30s}: {v/1000:.1f}s")
+                    else:
+                        lines.append(f"    {k:30s}: {v:.1%}")
 
         lines.append(f"\n{'='*65}")
         lines.append(f"  GRAND TOTAL:   {report.grand_total:.1f} / 400")

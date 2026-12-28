@@ -111,5 +111,50 @@ class HallucinationDetector:
         if result.abstained and result.json_fields and len(result.json_fields) > 5:
             issues.append("Abstained but extracted many fields — inconsistent")
 
+        # GST arithmetic consistency — the most common silent error on invoices.
+        # subtotal + total_gst must equal grand_total, and the line items must
+        # sum to subtotal. Flag any mismatch instead of letting it pass silently.
+        issues.extend(self._gst_arithmetic_issues(result.json_fields))
+
         risk = "HIGH" if len(issues) >= 2 else "MEDIUM" if len(issues) == 1 else "LOW"
         return {"hallucination_risk": risk, "issues": issues, "issue_count": len(issues)}
+
+    @staticmethod
+    def _to_number(val):
+        if isinstance(val, (int, float)):
+            return float(val)
+        if isinstance(val, str):
+            cleaned = re.sub(r"[₹,\s]", "", val)
+            try:
+                return float(cleaned)
+            except ValueError:
+                return None
+        return None
+
+    @classmethod
+    def _gst_arithmetic_issues(cls, fields: dict) -> list:
+        issues = []
+        subtotal = cls._to_number(fields.get("subtotal"))
+        total_gst = cls._to_number(fields.get("total_gst"))
+        grand_total = cls._to_number(fields.get("grand_total"))
+
+        if None not in (subtotal, total_gst, grand_total) and grand_total > 0:
+            expected = subtotal + total_gst
+            if abs(expected - grand_total) > max(1.0, grand_total * 0.01):
+                issues.append(
+                    f"GST arithmetic mismatch: subtotal {subtotal:.2f} + "
+                    f"total_gst {total_gst:.2f} = {expected:.2f}, but grand_total is "
+                    f"{grand_total:.2f}"
+                )
+
+        line_items = fields.get("line_items")
+        if isinstance(line_items, list) and line_items and subtotal is not None and subtotal > 0:
+            line_totals = [cls._to_number(it.get("line_total")) for it in line_items
+                           if isinstance(it, dict)]
+            line_totals = [t for t in line_totals if t is not None]
+            if line_totals and abs(sum(line_totals) - subtotal) > max(1.0, subtotal * 0.01):
+                issues.append(
+                    f"Line items sum to {sum(line_totals):.2f} but subtotal is "
+                    f"{subtotal:.2f}"
+                )
+        return issues
